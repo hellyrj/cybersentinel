@@ -1,0 +1,127 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cybersentinel.local/schemas/evaluation.schema.json",
+  "title": "CyberSentinel Purple Team Evaluation",
+  "description": "Evaluation of how attempted Red Team activity was observed and detected by the Blue Team.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "evaluation_id",
+    "simulation_id",
+    "evaluated_at",
+    "correlation_status",
+    "attempted_activity",
+    "observed_activity",
+    "detection_result",
+    "limitations"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "evaluation_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "simulation_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "evaluated_at": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "Z$"
+    },
+    "correlation_status": {
+      "type": "string",
+      "enum": ["matched", "partial", "unmatched", "inconclusive"]
+    },
+    "attempted_activity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["attempted_count"],
+      "properties": {
+        "attempted_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "protocol": {
+          "type": "string",
+          "enum": ["TCP", "DNS", "HTTP"]
+        }
+      }
+    },
+    "observed_activity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["observed_count", "event_ids"],
+      "properties": {
+        "observed_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "event_ids": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      }
+    },
+    "detection_result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["outcome", "detected_count", "alert_ids"],
+      "properties": {
+        "outcome": {
+          "type": "string",
+          "enum": [
+            "detected",
+            "observed_not_detected",
+            "not_observed",
+            "inconclusive"
+          ]
+        },
+        "detected_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "alert_ids": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      }
+    },
+    "metrics": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "observation_rate": {
+          "type": ["number", "null"],
+          "minimum": 0,
+          "maximum": 1
+        },
+        "detection_rate": {
+          "type": ["number", "null"],
+          "minimum": 0,
+          "maximum": 1
+        }
+      }
+    },
+    "limitations": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 1000
+      }
+    }
+  }
+}

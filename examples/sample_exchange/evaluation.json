@@ -1,0 +1,36 @@
+{
+  "schema_version": "1.0",
+  "evaluation_id": "55555555-5555-4555-8555-555555555555",
+  "simulation_id": "11111111-1111-4111-8111-111111111111",
+  "evaluated_at": "2026-12-18T09:01:00Z",
+  "correlation_status": "matched",
+  "attempted_activity": {
+    "attempted_count": 5,
+    "protocol": "TCP"
+  },
+  "observed_activity": {
+    "observed_count": 4,
+    "event_ids": [
+      "22222222-2222-4222-8222-222222222221",
+      "22222222-2222-4222-8222-222222222222",
+      "22222222-2222-4222-8222-222222222223",
+      "22222222-2222-4222-8222-222222222224"
+    ]
+  },
+  "detection_result": {
+    "outcome": "detected",
+    "detected_count": 3,
+    "alert_ids": [
+      "44444444-4444-4444-8444-444444444441",
+      "44444444-4444-4444-8444-444444444442"
+    ]
+  },
+  "metrics": {
+    "observation_rate": 0.8,
+    "detection_rate": 0.75
+  },
+  "limitations": [
+    "One attempted activity was not represented in the supplied network observations.",
+    "This is a synthetic sample exchange, not evidence from a live network capture."
+  ]
+}

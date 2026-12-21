@@ -1,10 +1,24 @@
-.venv/
+# Python
 __pycache__/
 *.py[cod]
+*.egg-info/
 .pytest_cache/
-.coverage
+.venv/
+venv/
+
+# Environment variables
 .env
+.env.*
+
+# Local databases
+*.db
+*.sqlite
+*.sqlite3
+
+# Network captures
 *.pcap
 *.pcapng
-dist/
-build/
+
+# Runtime output
+logs/
+output/

@@ -1,0 +1,133 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cybersentinel.local/schemas/network_event.schema.json",
+  "title": "CyberSentinel Network Event",
+  "description": "A normalized network observation collected by the Blue Team.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "event_id",
+    "capture_session_id",
+    "observed_at",
+    "source",
+    "destination",
+    "transport_protocol",
+    "event_type"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "event_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "capture_session_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "observed_at": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "Z$"
+    },
+    "source": {
+      "$ref": "#/$defs/endpoint"
+    },
+    "destination": {
+      "$ref": "#/$defs/endpoint"
+    },
+    "transport_protocol": {
+      "type": "string",
+      "enum": ["TCP", "UDP", "ICMP", "OTHER"]
+    },
+    "application_protocol": {
+      "type": ["string", "null"],
+      "enum": ["DNS", "HTTP", "HTTPS", "SSH", "OTHER", null]
+    },
+    "event_type": {
+      "type": "string",
+      "enum": [
+        "tcp_packet",
+        "udp_packet",
+        "dns_query",
+        "http_request",
+        "other"
+      ]
+    },
+    "protocol_metadata": {
+      "type": "object",
+      "properties": {
+        "tcp_flags": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": ["SYN", "ACK", "FIN", "RST", "PSH", "URG", "ECE", "CWR"]
+          }
+        },
+        "dns_query_name": {
+          "type": "string",
+          "maxLength": 253
+        },
+        "dns_query_type": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "dns_response_code": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "http_method": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "http_path": {
+          "type": "string",
+          "maxLength": 2048
+        },
+        "http_status_code": {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 599
+        }
+      },
+      "additionalProperties": false
+    },
+    "packet_length": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "processing_status": {
+      "type": "string",
+      "enum": ["processed", "ignored", "failed"]
+    },
+    "processed_at": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "Z$"
+    }
+  },
+  "$defs": {
+    "endpoint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ip"],
+      "properties": {
+        "ip": {
+          "type": "string",
+          "anyOf": [
+            { "format": "ipv4" },
+            { "format": "ipv6" }
+          ]
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        }
+      }
+    }
+  }
+}

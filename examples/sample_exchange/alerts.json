@@ -1,0 +1,50 @@
+[
+  {
+    "schema_version": "1.0",
+    "alert_id": "44444444-4444-4444-8444-444444444441",
+    "rule_id": "TCP_SYN_RATE",
+    "rule_version": "1.0.0",
+    "severity": "medium",
+    "title": "Repeated TCP SYN packets",
+    "description": "Multiple TCP SYN packets were observed from the same source to the same destination.",
+    "detected_at": "2026-12-18T09:00:04Z",
+    "event_ids": [
+      "22222222-2222-4222-8222-222222222221",
+      "22222222-2222-4222-8222-222222222222"
+    ],
+    "evidence": [
+      {
+        "description": "Two TCP SYN packets were observed from the same source.",
+        "event_ids": [
+          "22222222-2222-4222-8222-222222222221",
+          "22222222-2222-4222-8222-222222222222"
+        ],
+        "observed_value": 2,
+        "expected_value": 1
+      }
+    ]
+  },
+  {
+    "schema_version": "1.0",
+    "alert_id": "44444444-4444-4444-8444-444444444442",
+    "rule_id": "TCP_SYN_RATE",
+    "rule_version": "1.0.0",
+    "severity": "medium",
+    "title": "Continued TCP SYN activity",
+    "description": "Additional TCP SYN activity was observed from the same source.",
+    "detected_at": "2026-12-18T09:00:06Z",
+    "event_ids": [
+      "22222222-2222-4222-8222-222222222223"
+    ],
+    "evidence": [
+      {
+        "description": "A further TCP SYN packet was observed.",
+        "event_ids": [
+          "22222222-2222-4222-8222-222222222223"
+        ],
+        "observed_value": 1,
+        "expected_value": 0
+      }
+    ]
+  }
+]

@@ -1,9 +1,9 @@
 # CyberSentinel — System Architecture
 
-**Document:** System Architecture  
-**Project:** CyberSentinel — Purple Team Security Lab  
-**Status:** Draft for architectural review  
-**Version:** 0.1  
+**Document:** System Architecture
+**Project:** CyberSentinel — Purple Team Security Lab
+**Status:** Draft for architectural review
+**Version:** 0.1
 **Architecture type:** Distributed, modular, network-based security monitoring and evaluation system
 
 ---

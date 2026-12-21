@@ -1,0 +1,24 @@
+{
+  "package_version": "1.0",
+  "package_id": "66666666-6666-4666-8666-666666666666",
+  "created_at": "2026-12-18T09:02:00Z",
+  "description": "Synthetic CyberSentinel TCP sample exchange.",
+  "files": {
+    "simulation.json": {
+      "record_type": "simulation",
+      "record_count": 1
+    },
+    "network_events.json": {
+      "record_type": "network_event",
+      "record_count": 4
+    },
+    "alerts.json": {
+      "record_type": "alert",
+      "record_count": 2
+    },
+    "evaluation.json": {
+      "record_type": "evaluation",
+      "record_count": 1
+    }
+  }
+}
