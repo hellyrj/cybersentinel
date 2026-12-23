@@ -1,0 +1,20 @@
+{
+  "config_version": "1.0",
+  "targets": [
+    {
+      "target_id": "local-lab",
+      "description": "Localhost test environment",
+      "address": "127.0.0.1",
+      "allowed_services": [
+        {
+          "protocol": "TCP",
+          "ports": [8080]
+        },
+        {
+          "protocol": "UDP",
+          "ports": [53535]
+        }
+      ]
+    }
+  ]
+}

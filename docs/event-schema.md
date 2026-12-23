@@ -975,3 +975,19 @@ Each subsystem has a distinct responsibility:
 The shared data model ensures that the three teams can exchange information without depending on one another's internal implementations.
 
 **The data definitions in this document must be agreed upon before implementing the corresponding shared models and JSON Schema files.**
+
+
+
+
+We're starting the Blue Team implementation. Before coding, let's treat the existing JSON Schema files in `schemas/` as the authoritative version 1.0 exchange contracts.
+
+A few documentation inconsistencies need correction:
+- Network endpoints use `ip`, not `ip_address`.
+- DNS metadata uses `dns_query_name`, `dns_query_type`, and `dns_response_code`.
+- Alert `evidence` is an array of objects, each requiring `description` and `event_ids`.
+
+Please don't independently change shared schemas. Any structural changes must be discussed and agreed upon first.
+
+Blue Team detection must use observed network traffic only. Red Team simulation manifests are reserved for Purple Team correlation.
+
+We'll start with offline PCAP processing using Scapy, then implement live capture.

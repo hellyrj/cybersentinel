@@ -1,0 +1,19 @@
+{
+  "schema_version": "1.0",
+  "scenario_id": "TS-02",
+  "name": "DNS Query Burst",
+  "description": "Simulates repeated DNS queries against an authorized local DNS test service.",
+  "protocol": "DNS",
+  "activity_type": "dns_queries",
+  "target_id": "local-lab",
+  "target_port": 53535,
+  "query": {
+    "name": "test.example",
+    "record_type": "A"
+  },
+  "execution_limits": {
+    "max_attempts": 5,
+    "rate_per_second": 1,
+    "max_duration_seconds": 10
+  }
+}

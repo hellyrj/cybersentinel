@@ -1,0 +1,19 @@
+{
+  "schema_version": "1.0",
+  "scenario_id": "TS-03",
+  "name": "HTTP Request Burst",
+  "description": "Simulates repeated HTTP GET requests against an authorized local HTTP test service.",
+  "protocol": "HTTP",
+  "activity_type": "http_requests",
+  "target_id": "local-lab",
+  "target_port": 8080,
+  "request": {
+    "method": "GET",
+    "path": "/health"
+  },
+  "execution_limits": {
+    "max_attempts": 5,
+    "rate_per_second": 1,
+    "max_duration_seconds": 10
+  }
+}

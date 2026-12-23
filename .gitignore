@@ -21,4 +21,10 @@ venv/
 
 # Runtime output
 logs/
-output/
+
+
+# Local Red Team authorization
+config/authorized_targets.json
+
+# Red Team simulation exports
+exports/
