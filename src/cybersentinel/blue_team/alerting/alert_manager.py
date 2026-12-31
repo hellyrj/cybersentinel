@@ -1,5 +1,8 @@
+
 """Converts detection findings into validated security alerts."""
 
+import hashlib
+import json
 from collections.abc import Mapping, Sequence
 from copy import deepcopy
 from ipaddress import ip_address
@@ -57,7 +60,9 @@ class AlertManager:
         try:
             return str(ip_address(source_ip))
         except ValueError as exc:
-            raise ValueError(f"Invalid source IP address: {source_ip}") from exc
+            raise ValueError(
+                f"Invalid source IP address: {source_ip}"
+            ) from exc
 
     @staticmethod
     def _fingerprint(
@@ -65,13 +70,45 @@ class AlertManager:
         source_ip: str,
         event_ids: list[str],
     ) -> tuple:
-        """Build a stable identity for an identical detection finding."""
+        """Build an identity for an identical detection finding."""
 
         return (
             finding.rule_id,
             source_ip,
             tuple(sorted(event_ids)),
         )
+
+    @classmethod
+    def fingerprint_for(cls, finding: DetectionFinding) -> str:
+        """
+        Generate a deterministic SHA-256 fingerprint for a finding.
+
+        The same rule, source IP, and event IDs always produce
+        the same fingerprint, regardless of alert UUID.
+        """
+
+        if not isinstance(finding, DetectionFinding):
+            raise TypeError("finding must be a DetectionFinding.")
+
+        if not isinstance(finding.rule_id, str) or not finding.rule_id:
+            raise ValueError("Finding must contain a valid rule ID.")
+
+        event_ids = cls._validate_event_ids(finding.event_ids)
+        source_ip = cls._validate_source_ip(finding.source_ip)
+
+        identity = {
+            "rule_id": finding.rule_id,
+            "source_ip": source_ip,
+            "event_ids": sorted(event_ids),
+        }
+
+        canonical_data = json.dumps(
+            identity,
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode("utf-8")
+
+        return hashlib.sha256(canonical_data).hexdigest()
 
     def create_alert(self, finding: DetectionFinding) -> dict | None:
         """
@@ -135,7 +172,6 @@ class AlertManager:
             "evidence": [evidence],
         }
 
-        # Validate against the authoritative alert schema.
         validate_record("alert", alert)
 
         self._alerts[alert["alert_id"]] = alert

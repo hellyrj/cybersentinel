@@ -1,10 +1,11 @@
+
 """Persistent SQLite storage for security alerts and investigations."""
 
 import json
 import sqlite3
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
-from datetime import datetime, timezone
 
 from cybersentinel.shared.validation import validate_record
 
@@ -34,7 +35,7 @@ class SQLiteAlertStore:
         self._create_tables()
 
     def _create_tables(self) -> None:
-        """Create alert, investigation note, and status history tables."""
+        """Create tables and migrate existing databases."""
 
         with self._connection:
             self._connection.execute(
@@ -60,7 +61,8 @@ class SQLiteAlertStore:
                     updated_at TEXT NOT NULL DEFAULT (
                         strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
                     ),
-                    alert_json TEXT NOT NULL
+                    alert_json TEXT NOT NULL,
+                    deduplication_key TEXT
                 )
                 """
             )
@@ -100,47 +102,161 @@ class SQLiteAlertStore:
                 """
             )
 
+            # Migrate databases created before deduplication was introduced.
+            columns = {
+                row["name"]
+                for row in self._connection.execute(
+                    "PRAGMA table_info(security_alerts)"
+                ).fetchall()
+            }
+
+            if "deduplication_key" not in columns:
+                self._connection.execute(
+                    """
+                    ALTER TABLE security_alerts
+                    ADD COLUMN deduplication_key TEXT
+                    """
+                )
+
+            # Enforce uniqueness only for non-null keys.
             self._connection.execute(
                 """
-                CREATE INDEX IF NOT EXISTS idx_alerts_severity
-                ON security_alerts(severity)
+                CREATE UNIQUE INDEX IF NOT EXISTS
+                idx_alerts_deduplication_key
+                ON security_alerts(deduplication_key)
+                WHERE deduplication_key IS NOT NULL
                 """
             )
 
-            self._connection.execute(
+            # Performance indexes.
+            indexes = [
+                (
+                    "idx_alerts_severity",
+                    "security_alerts(severity)",
+                ),
+                (
+                    "idx_alerts_status",
+                    "security_alerts(status)",
+                ),
+                (
+                    "idx_alerts_rule_id",
+                    "security_alerts(rule_id)",
+                ),
+                (
+                    "idx_alerts_detected_at",
+                    "security_alerts(detected_at)",
+                ),
+                (
+                    "idx_notes_alert_id",
+                    "alert_notes(alert_id)",
+                ),
+                (
+                    "idx_history_alert_id",
+                    "alert_status_history(alert_id)",
+                ),
+            ]
+
+            for index_name, columns_sql in indexes:
+                self._connection.execute(
+                    f"CREATE INDEX IF NOT EXISTS {index_name} "
+                    f"ON {columns_sql}"
+                )
+
+    def store_alert(
+        self,
+        alert: dict[str, Any],
+        deduplication_key: str | None = None,
+    ) -> bool:
+        """
+        Store one schema-valid alert.
+
+        Returns True if inserted, False if the alert ID or
+        deduplication key already exists.
+        """
+
+        validate_record("alert", alert)
+
+        if deduplication_key is not None:
+            if not isinstance(deduplication_key, str):
+                raise TypeError(
+                    "deduplication_key must be a string or None."
+                )
+
+            if not deduplication_key.strip():
+                raise ValueError(
+                    "deduplication_key cannot be empty."
+                )
+
+        record = (
+            alert["alert_id"],
+            alert["severity"],
+            alert["rule_id"],
+            alert["detected_at"],
+            deduplication_key,
+            json.dumps(alert, separators=(",", ":")),
+        )
+
+        with self._connection:
+            cursor = self._connection.execute(
                 """
-                CREATE INDEX IF NOT EXISTS idx_alerts_status
-                ON security_alerts(status)
-                """
+                INSERT OR IGNORE INTO security_alerts (
+                    alert_id,
+                    severity,
+                    rule_id,
+                    detected_at,
+                    deduplication_key,
+                    alert_json
+                )
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                record,
             )
 
-            self._connection.execute(
-                """
-                CREATE INDEX IF NOT EXISTS idx_alerts_rule_id
-                ON security_alerts(rule_id)
-                """
-            )
+            inserted = cursor.rowcount == 1
 
-            self._connection.execute(
-                """
-                CREATE INDEX IF NOT EXISTS idx_alerts_detected_at
-                ON security_alerts(detected_at)
-                """
-            )
+            if inserted:
+                self._connection.execute(
+                    """
+                    INSERT INTO alert_status_history (
+                        alert_id,
+                        previous_status,
+                        new_status,
+                        changed_by
+                    )
+                    VALUES (?, NULL, 'new', 'system')
+                    """,
+                    (alert["alert_id"],),
+                )
 
-            self._connection.execute(
-                """
-                CREATE INDEX IF NOT EXISTS idx_notes_alert_id
-                ON alert_notes(alert_id)
-                """
-            )
+        return inserted
 
-            self._connection.execute(
-                """
-                CREATE INDEX IF NOT EXISTS idx_history_alert_id
-                ON alert_status_history(alert_id)
-                """
-            )
+    def get_alert(self, alert_id: str) -> dict[str, Any] | None:
+        """Retrieve an alert and its workflow metadata."""
+
+        row = self._connection.execute(
+            """
+            SELECT
+                alert_json,
+                status,
+                assigned_to,
+                created_at,
+                updated_at
+            FROM security_alerts
+            WHERE alert_id = ?
+            """,
+            (alert_id,),
+        ).fetchone()
+
+        if row is None:
+            return None
+
+        return {
+            "alert": json.loads(row["alert_json"]),
+            "status": row["status"],
+            "assigned_to": row["assigned_to"],
+            "created_at": row["created_at"],
+            "updated_at": row["updated_at"],
+        }
 
     def update_status(
         self,
@@ -156,7 +272,7 @@ class SQLiteAlertStore:
         Raises LookupError if the alert does not exist.
         """
 
-        if new_status not in self.VALID_STATUSES:
+        if not isinstance(new_status, str) or new_status not in self.VALID_STATUSES:
             raise ValueError(f"Invalid alert status: {new_status}")
 
         if not isinstance(changed_by, str) or not changed_by.strip():
@@ -381,11 +497,13 @@ class SQLiteAlertStore:
 
         valid_severities = {"low", "medium", "high", "critical"}
 
-        if severity is not None and severity not in valid_severities:
-            raise ValueError(f"Invalid severity: {severity}")
+        if severity is not None:
+            if not isinstance(severity, str) or severity not in valid_severities:
+                raise ValueError(f"Invalid severity: {severity}")
 
-        if status is not None and status not in self.VALID_STATUSES:
-            raise ValueError(f"Invalid status: {status}")
+        if status is not None:
+            if not isinstance(status, str) or status not in self.VALID_STATUSES:
+                raise ValueError(f"Invalid status: {status}")
 
         if rule_id is not None:
             if not isinstance(rule_id, str) or not rule_id.strip():
@@ -493,81 +611,3 @@ class SQLiteAlertStore:
 
     def __exit__(self, exc_type, exc_value, traceback) -> None:
         self.close()
-
-    def store_alert(self, alert: dict[str, Any]) -> bool:
-        """
-        Store one schema-valid alert.
-
-        Returns True if inserted, False if the alert ID already exists.
-        """
-
-        validate_record("alert", alert)
-
-        record = (
-            alert["alert_id"],
-            alert["severity"],
-            alert["rule_id"],
-            alert["detected_at"],
-            json.dumps(alert, separators=(",", ":")),
-        )
-
-        with self._connection:
-            cursor = self._connection.execute(
-                """
-                INSERT OR IGNORE INTO security_alerts (
-                    alert_id,
-                    severity,
-                    rule_id,
-                    detected_at,
-                    alert_json
-                )
-                VALUES (?, ?, ?, ?, ?)
-                """,
-                record,
-            )
-
-            inserted = cursor.rowcount == 1
-
-            if inserted:
-                self._connection.execute(
-                    """
-                    INSERT INTO alert_status_history (
-                        alert_id,
-                        previous_status,
-                        new_status,
-                        changed_by
-                    )
-                    VALUES (?, NULL, 'new', 'system')
-                    """,
-                    (alert["alert_id"],),
-                )
-
-        return inserted
-
-    def get_alert(self, alert_id: str) -> dict[str, Any] | None:
-        """Retrieve an alert and its workflow metadata."""
-
-        row = self._connection.execute(
-            """
-            SELECT
-                alert_json,
-                status,
-                assigned_to,
-                created_at,
-                updated_at
-            FROM security_alerts
-            WHERE alert_id = ?
-            """,
-            (alert_id,),
-        ).fetchone()
-
-        if row is None:
-            return None
-
-        return {
-            "alert": json.loads(row["alert_json"]),
-            "status": row["status"],
-            "assigned_to": row["assigned_to"],
-            "created_at": row["created_at"],
-            "updated_at": row["updated_at"],
-        }

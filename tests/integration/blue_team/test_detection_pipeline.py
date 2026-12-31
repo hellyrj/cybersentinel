@@ -7,6 +7,7 @@ from cybersentinel.blue_team.detection.engine import DetectionEngine
 from cybersentinel.blue_team.detection.models import DetectionContext
 from cybersentinel.blue_team.detection.rules import (
     DNSBurstRule,
+    HTTPRequestBurstRule,
     TCPConnectionBurstRule,
 )
 
@@ -35,6 +36,11 @@ def make_event(
     if destination_port is not None:
         destination["port"] = destination_port
 
+    application_protocol = {
+        "dns_query": "DNS",
+        "http_request": "HTTP",
+    }.get(event_type)
+
     return {
         "schema_version": "1.0",
         "event_id": event_id,
@@ -44,7 +50,7 @@ def make_event(
         "destination": destination,
         "transport_protocol": protocol,
         "event_type": event_type,
-        "application_protocol": "DNS" if event_type == "dns_query" else None,
+        "application_protocol": application_protocol,
         "protocol_metadata": metadata or {},
     }
 
@@ -57,11 +63,12 @@ def make_context(events):
 
 
 class TestDetectionPipeline:
-    def test_detects_dns_and_tcp_bursts_together(self):
+    def test_detects_dns_tcp_and_http_bursts_together(self):
         engine = DetectionEngine(
             rules=[
                 DNSBurstRule(threshold=3, window_seconds=10),
                 TCPConnectionBurstRule(threshold=3, window_seconds=10),
+                HTTPRequestBurstRule(threshold=3, window_seconds=10),
             ]
         )
 
@@ -94,9 +101,27 @@ class TestDetectionPipeline:
                 )
             )
 
+        # Three HTTP requests from a third source.
+        for index in range(3):
+            events.append(
+                make_event(
+                    event_id=f"http-{index}",
+                    event_type="http_request",
+                    protocol="TCP",
+                    source_ip="192.168.1.12",
+                    seconds=index,
+                    source_port=51000 + index,
+                    destination_port=80,
+                    metadata={
+                        "http_method": "GET",
+                        "http_path": "/api/users",
+                    },
+                )
+            )
+
         findings = engine.analyze(make_context(events))
 
-        assert len(findings) == 2
+        assert len(findings) == 3
 
         findings_by_rule = {
             finding.rule_id: finding
@@ -105,15 +130,18 @@ class TestDetectionPipeline:
 
         assert findings_by_rule["DNS-001"].source_ip == "192.168.1.10"
         assert findings_by_rule["TCP-001"].source_ip == "192.168.1.11"
+        assert findings_by_rule["HTTP-001"].source_ip == "192.168.1.12"
 
         assert findings_by_rule["DNS-001"].metadata["query_count"] == 3
         assert findings_by_rule["TCP-001"].metadata["attempt_count"] == 3
+        assert findings_by_rule["HTTP-001"].metadata["request_count"] == 3
 
     def test_normal_traffic_produces_no_findings(self):
         engine = DetectionEngine(
             rules=[
                 DNSBurstRule(threshold=3),
                 TCPConnectionBurstRule(threshold=3),
+                HTTPRequestBurstRule(threshold=3),
             ]
         )
 
@@ -132,6 +160,18 @@ class TestDetectionPipeline:
                 source_port=50000,
                 destination_port=8080,
                 metadata={"tcp_flags": ["SYN"]},
+            ),
+            make_event(
+                event_id="http-1",
+                event_type="http_request",
+                protocol="TCP",
+                source_ip="192.168.1.12",
+                source_port=51000,
+                destination_port=80,
+                metadata={
+                    "http_method": "GET",
+                    "http_path": "/",
+                },
             ),
         ]
 
