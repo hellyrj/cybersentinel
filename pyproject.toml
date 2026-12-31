@@ -12,12 +12,14 @@ dependencies = [
     "jsonschema[format]>=4.26,<5",
     "dnspython>=2.7,<3",
     "scapy>=2.6,<3",
+    "fastapi>=0.115,<1",
+    "uvicorn>=0.34,<1",
 ]
 [project.optional-dependencies]
 dev = [
     "pytest>=8.0",
-    "dnspython>=2.7,<3"
-
+    "dnspython>=2.7,<3",
+    "httpx2>=2.18,<3",
 ]
 
 [tool.setuptools.packages.find]
