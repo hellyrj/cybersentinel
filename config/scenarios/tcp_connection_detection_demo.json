@@ -1,0 +1,15 @@
+{
+  "schema_version": "1.0",
+  "scenario_id": "TS-04",
+  "name": "TCP Connection Burst Detection Demo",
+  "description": "Generates 25 bounded TCP connection attempts against the authorized localhost test service to validate TCP-001 detection.",
+  "protocol": "TCP",
+  "activity_type": "connection_attempts",
+  "target_id": "local-lab",
+  "target_port": 8080,
+  "execution_limits": {
+    "max_attempts": 25,
+    "rate_per_second": 5,
+    "max_duration_seconds": 10
+  }
+}

@@ -31,3 +31,4 @@ addopts = "-ra"
 
 [project.scripts]
 cybersentinel-red-team = "cybersentinel.red_team.cli:main"
+cybersentinel-purple-team = "cybersentinel.purple_team.cli:main"
