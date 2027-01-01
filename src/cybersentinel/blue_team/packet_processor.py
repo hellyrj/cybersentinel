@@ -11,6 +11,7 @@ classify traffic as malicious or generate security alerts.
 from dataclasses import dataclass, field
 
 from scapy.layers.dns import DNS
+from scapy.layers.inet import UDP
 from scapy.packet import Packet
 
 from cybersentinel.blue_team.dns_parser import (
@@ -143,9 +144,31 @@ class PacketProcessor:
         http_observations: list[HTTPObservation] = []
 
         # Stage 2: Parse DNS when a DNS layer is present.
-        if packet.haslayer(DNS):
+        # Also recognize valid DNS questions carried over non-standard
+        # UDP ports, where Scapy may leave the payload undecoded.
+        dns_packet = packet
+
+        if not packet.haslayer(DNS) and packet.haslayer(UDP):
+            udp_payload = bytes(packet[UDP].payload)
+
+            if len(udp_payload) >= 12:
+                try:
+                    decoded_dns = DNS(udp_payload)
+
+                    if (
+                        int(decoded_dns.qdcount) > 0
+                        and decoded_dns.qd is not None
+                    ):
+                        dns_packet = packet.copy()
+                        dns_packet[UDP].remove_payload()
+                        dns_packet[UDP].add_payload(decoded_dns)
+
+                except (ValueError, TypeError):
+                    pass
+
+        if dns_packet.haslayer(DNS):
             try:
-                dns_result = self.dns_parser.parse(packet)
+                dns_result = self.dns_parser.parse(dns_packet)
             except DNSParsingError as exc:
                 errors.append(f"DNS parsing failed: {exc}")
 

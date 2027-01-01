@@ -82,6 +82,33 @@ def test_processes_dns_query():
     assert not result.errors
 
 
+def test_processes_dns_query_on_nonstandard_udp_port():
+    processor = PacketProcessor()
+
+    dns_payload = bytes(
+        DNS(
+            rd=1,
+            qd=DNSQR(qname="test.example", qtype="A"),
+        )
+    )
+
+    packet = (
+        IP(src="127.0.0.1", dst="127.0.0.1")
+        / UDP(sport=45015, dport=53535)
+        / Raw(load=dns_payload)
+    )
+    packet.time = 1.0
+
+    result = processor.process(packet)
+
+    assert result.parsed_packet is not None
+    assert result.dns is not None
+    assert result.dns.is_response is False
+    assert result.dns.questions[0].query_name == "test.example"
+    assert result.dns.questions[0].query_type == "A"
+    assert not result.errors
+
+
 def test_processes_complete_http_request():
     processor = PacketProcessor()
 

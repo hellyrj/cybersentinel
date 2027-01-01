@@ -1,11 +1,19 @@
-import { useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
+import { getOverview, getSimulations } from './lib/api'
+import RedTeamPage from './components/RedTeamPage'
+import BlueTeamPage from './components/BlueTeamPage'
+import PurpleTeamPage from './components/PurpleTeamPage'
+import EventExplorer from './components/EventExplorer'
+import type { OverviewResponse, DataSourceStatus, Simulation } from './types/api'
+
+const SimulationTrafficChart = lazy(
+  () => import('./components/SimulationTrafficChart'),
+)
 import {
   Activity,
   AlertTriangle,
-  ArrowUpRight,
   Bell,
   ChevronDown,
-  CircleDot,
   Command,
   Crosshair,
   Database,
@@ -15,7 +23,6 @@ import {
   LayoutDashboard,
   Menu,
   Network,
-  Radio,
   Shield,
   ShieldCheck,
   ShieldHalf,
@@ -32,27 +39,6 @@ const navigation = [
   { name: 'Purple Team' as Page, icon: ShieldHalf, section: 'TEAMS' },
   { name: 'Event Explorer' as Page, icon: FileSearch, section: 'ANALYSIS' },
 ]
-
-const teamDetails: Record<string, { subtitle: string; description: string; icon: typeof Shield; color: string }> = {
-  'Red Team': {
-    subtitle: 'OFFENSIVE SECURITY',
-    description: 'Manage authorized simulations and inspect generated activity.',
-    icon: Crosshair,
-    color: 'text-rose-400',
-  },
-  'Blue Team': {
-    subtitle: 'DEFENSIVE SECURITY',
-    description: 'Monitor network events, detection findings and security alerts.',
-    icon: ShieldCheck,
-    color: 'text-cyan-400',
-  },
-  'Purple Team': {
-    subtitle: 'SECURITY VALIDATION',
-    description: 'Correlate simulations with observations and evaluate detection coverage.',
-    icon: ShieldHalf,
-    color: 'text-violet-400',
-  },
-}
 
 function Sidebar({
   page,
@@ -149,20 +135,104 @@ function Sidebar({
   )
 }
 
-function MetricCard({ title, icon: Icon }: { title: string; icon: typeof Activity }) {
+function MetricCard({
+  title,
+  icon: Icon,
+  value,
+  description,
+}: {
+  title: string
+  icon: typeof Activity
+  value: string
+  description: string
+}) {
   return (
     <div className="rounded-xl border border-white/[0.07] bg-[#101a2b] p-5">
       <div className="flex items-center justify-between">
         <span className="text-xs text-slate-400">{title}</span>
         <Icon size={17} className="text-slate-500" />
       </div>
-      <div className="mt-5 text-xl font-semibold text-slate-300">—</div>
-      <p className="mt-1 text-[11px] text-slate-600">Waiting for backend data</p>
+      <div className="mt-5 text-xl font-semibold text-slate-200">{value}</div>
+      <p className="mt-1 text-[11px] text-slate-500">{description}</p>
     </div>
   )
 }
 
-function Overview() {
+function getTeamStatus(status: DataSourceStatus) {
+  if (status === 'available') {
+    return {
+      label: 'Available',
+      className: 'bg-emerald-400/[0.08] text-emerald-400',
+    }
+  }
+
+  if (status === 'unavailable') {
+    return {
+      label: 'Unavailable',
+      className: 'bg-amber-400/[0.08] text-amber-400',
+    }
+  }
+
+  return {
+    label: 'Data missing',
+    className: 'bg-slate-400/[0.08] text-slate-400',
+  }
+}
+
+function Overview({
+  data,
+  loading,
+  error,
+  simulationRecords,
+  simulationsLoading,
+  simulationsError,
+}: {
+  data: OverviewResponse | null
+  loading: boolean
+  error: string | null
+  simulationRecords: Simulation[]
+  simulationsLoading: boolean
+  simulationsError: string | null
+}) {
+  const simulations = data?.simulations
+
+  const teams: {
+    name: string
+    detail: string
+    icon: typeof Shield
+    color: string
+    status?: DataSourceStatus
+  }[] = [
+    {
+      name: 'Red Team',
+      detail: 'Simulation engine',
+      icon: Crosshair,
+      color: 'text-rose-400',
+      status: data?.data_sources.red_team,
+    },
+    {
+      name: 'Blue Team',
+      detail: 'Network events and alerts',
+      icon: ShieldCheck,
+      color: 'text-cyan-400',
+      status: data
+        ? data.data_sources.blue_team_events === 'available' &&
+          data.data_sources.blue_team_alerts === 'available'
+          ? 'available'
+          : data.data_sources.blue_team_events === 'unavailable' ||
+              data.data_sources.blue_team_alerts === 'unavailable'
+            ? 'unavailable'
+            : 'missing'
+        : undefined,
+    },
+    {
+      name: 'Purple Team',
+      detail: 'Evaluation engine',
+      icon: ShieldHalf,
+      color: 'text-violet-400',
+      status: data?.data_sources.purple_team,
+    },
+  ]
   return (
     <>
       <div className="mb-7">
@@ -172,27 +242,89 @@ function Overview() {
       </div>
 
       <div className="mb-7 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <MetricCard title="Simulations" icon={Crosshair} />
-        <MetricCard title="Network Events" icon={Network} />
-        <MetricCard title="Security Alerts" icon={AlertTriangle} />
-        <MetricCard title="Evaluations" icon={Gauge} />
+        <MetricCard
+          title="Simulations"
+          icon={Crosshair}
+          value={loading ? '…' : simulations ? String(simulations.count) : '—'}
+          description={
+            loading
+              ? 'Loading simulation data'
+              : simulations
+                ? `${simulations.completed} completed · ${simulations.attempted} attempts`
+                : 'Simulation data unavailable'
+          }
+        />
+        <MetricCard
+          title="Network Events"
+          icon={Network}
+          value={
+            loading
+              ? '…'
+              : !data || data.network_events.count === null
+                ? '—'
+                : String(data.network_events.count)
+          }
+          description={
+            data?.network_events.available
+              ? 'Captured network events'
+              : 'Event store not connected'
+          }
+        />
+        <MetricCard
+          title="Security Alerts"
+          icon={AlertTriangle}
+          value={
+            loading
+              ? '…'
+              : !data || data.security_alerts.count === null
+                ? '—'
+                : String(data.security_alerts.count)
+          }
+          description={
+            data?.security_alerts.available
+              ? 'Recorded security alerts'
+              : 'Alert store not connected'
+          }
+        />
+        <MetricCard
+          title="Evaluations"
+          icon={Gauge}
+          value={loading ? '…' : data ? String(data.evaluations.count) : '—'}
+          description={
+            loading
+              ? 'Loading evaluation data'
+              : data
+                ? 'Recorded evaluations'
+                : 'Evaluation data unavailable'
+          }
+        />
       </div>
 
+      {error && (
+        <div
+          role="alert"
+          className="mb-6 rounded-lg border border-rose-400/20 bg-rose-400/[0.06] px-4 py-3 text-xs text-rose-300"
+        >
+          Could not load dashboard data: {error}
+        </div>
+      )}
+
       <div className="mb-6 grid gap-5 xl:grid-cols-[1.6fr_1fr]">
-        <section className="rounded-xl border border-white/[0.07] bg-[#101a2b] p-5">
-          <div className="mb-5 flex items-center justify-between">
-            <div>
-              <h3 className="text-sm font-semibold text-slate-200">Security Activity</h3>
-              <p className="mt-1 text-xs text-slate-500">Network and detection activity over time</p>
-            </div>
-            <Activity size={18} className="text-cyan-400" />
-          </div>
-          <div className="flex min-h-48 flex-col items-center justify-center rounded-lg border border-dashed border-white/[0.08] text-center">
-            <Radio size={25} className="mb-3 text-slate-600" />
-            <p className="text-sm text-slate-400">No activity data connected</p>
-            <p className="mt-1 text-xs text-slate-600">Charts will appear when the API is connected.</p>
-          </div>
-        </section>
+        <Suspense
+          fallback={
+            <section className="rounded-xl border border-white/[0.07] bg-[#101a2b] p-5">
+              <div className="flex min-h-60 items-center justify-center text-xs text-slate-500">
+                Loading chart component…
+              </div>
+            </section>
+          }
+        >
+          <SimulationTrafficChart
+            simulationRecords={simulationRecords}
+            simulationsLoading={simulationsLoading}
+            simulationsError={simulationsError}
+          />
+        </Suspense>
 
         <section className="rounded-xl border border-white/[0.07] bg-[#101a2b] p-5">
           <div className="mb-5 flex items-center justify-between">
@@ -203,12 +335,9 @@ function Overview() {
             <Shield size={18} className="text-cyan-400" />
           </div>
           <div className="space-y-5">
-            {[
-              { name: 'Red Team', detail: 'Simulation engine', icon: Crosshair, color: 'text-rose-400' },
-              { name: 'Blue Team', detail: 'Detection engine', icon: ShieldCheck, color: 'text-cyan-400' },
-              { name: 'Purple Team', detail: 'Evaluation engine', icon: ShieldHalf, color: 'text-violet-400' },
-            ].map((team) => {
+            {teams.map((team) => {
               const Icon = team.icon
+              const status = team.status ? getTeamStatus(team.status) : null
               return (
                 <div key={team.name} className="flex items-center gap-3">
                   <div className={`flex h-9 w-9 items-center justify-center rounded-lg bg-white/[0.04] ${team.color}`}>
@@ -218,7 +347,9 @@ function Overview() {
                     <p className="text-xs font-medium text-slate-200">{team.name}</p>
                     <p className="mt-1 text-[11px] text-slate-500">{team.detail}</p>
                   </div>
-                  <span className="rounded-md bg-amber-400/[0.08] px-2 py-1 text-[10px] text-amber-400">API pending</span>
+                  <span className={`rounded-md px-2 py-1 text-[10px] ${status?.className ?? 'bg-slate-400/[0.08] text-slate-400'}`}>
+                    {loading ? 'Loading' : status?.label ?? 'Unknown'}
+                  </span>
                 </div>
               )
             })}
@@ -227,69 +358,144 @@ function Overview() {
       </div>
 
       <section className="rounded-xl border border-white/[0.07] bg-[#101a2b] p-5">
-        <div className="mb-4 flex items-center justify-between">
+        <div className="mb-5 flex items-center justify-between">
           <div>
-            <h3 className="text-sm font-semibold text-slate-200">Recent Activity</h3>
-            <p className="mt-1 text-xs text-slate-500">Latest events across CyberSentinel</p>
+            <h3 className="text-sm font-semibold text-slate-200">Recent Simulations</h3>
+            <p className="mt-1 text-xs text-slate-500">
+              Latest recorded Red Team runs
+            </p>
           </div>
-          <button className="flex items-center gap-1 text-xs text-cyan-400">
-            View events <ArrowUpRight size={14} />
-          </button>
+          <span className="text-[10px] text-slate-500">
+            {simulationsLoading ? 'Loading…' : `${simulationRecords.length} records`}
+          </span>
         </div>
-        <div className="flex min-h-24 flex-col items-center justify-center text-center">
-          <Database size={22} className="mb-2 text-slate-600" />
-          <p className="text-xs text-slate-500">No recent activity available yet.</p>
-        </div>
+
+        {simulationsLoading ? (
+          <div className="flex min-h-24 items-center justify-center text-xs text-slate-500">
+            Loading recent simulations…
+          </div>
+        ) : simulationsError ? (
+          <div role="alert" className="py-6 text-center text-xs text-rose-300">
+            Could not load recent simulations: {simulationsError}
+          </div>
+        ) : simulationRecords.length === 0 ? (
+          <div className="flex min-h-24 flex-col items-center justify-center text-center">
+            <Database size={22} className="mb-2 text-slate-600" />
+            <p className="text-xs text-slate-500">No simulation records available yet.</p>
+          </div>
+        ) : (
+          <div className="divide-y divide-white/[0.06]">
+            {simulationRecords.slice(0, 5).map((simulation) => {
+              const stats = simulation.statistics
+              const completed = simulation.status.toLowerCase() === 'completed'
+
+              return (
+                <div
+                  key={simulation.simulation_id}
+                  className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="text-sm font-medium text-slate-200">
+                        {simulation.scenario_name}
+                      </p>
+                      <span className="rounded bg-white/[0.05] px-2 py-0.5 text-[10px] text-slate-400">
+                        {simulation.scenario_id}
+                      </span>
+                      <span
+                        className={`rounded px-2 py-0.5 text-[10px] ${
+                          completed
+                            ? 'bg-emerald-400/[0.08] text-emerald-400'
+                            : 'bg-amber-400/[0.08] text-amber-400'
+                        }`}
+                      >
+                        {simulation.status}
+                      </span>
+                    </div>
+
+                    <p className="mt-1 text-[11px] text-slate-500">
+                      {simulation.protocol} · {simulation.target.ip}:{simulation.target.port}
+                    </p>
+                    <p className="mt-1 text-[10px] text-slate-600">
+                      {new Date(simulation.started_at).toLocaleString([], {
+                        month: 'short',
+                        day: 'numeric',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] tabular-nums">
+                    <span className="text-slate-400">
+                      Attempts <strong className="text-slate-200">{stats.attempted_count}</strong>
+                    </span>
+                    <span className="text-cyan-400">
+                      Sent <strong>{stats.successful_send_count}</strong>
+                    </span>
+                    <span className="text-rose-400">
+                      Failed <strong>{stats.failed_send_count}</strong>
+                    </span>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        )}
       </section>
     </>
   )
 }
 
-function TeamPage({ page }: { page: string }) {
-  const team = teamDetails[page]
-  const Icon = team.icon
-
-  return (
-    <div>
-      <p className="mb-2 text-[10px] font-semibold tracking-[0.2em] text-cyan-400">{team.subtitle}</p>
-      <div className="flex items-center gap-3">
-        <Icon size={27} className={team.color} />
-        <h2 className="text-2xl font-semibold text-white">{page}</h2>
-      </div>
-      <p className="mt-3 text-sm text-slate-400">{team.description}</p>
-
-      <div className="mt-8 rounded-xl border border-white/[0.07] bg-[#101a2b] p-8 text-center">
-        <CircleDot size={26} className="mx-auto mb-3 text-slate-600" />
-        <h3 className="text-sm font-medium text-slate-300">{page} workspace</h3>
-        <p className="mx-auto mt-2 max-w-md text-xs leading-relaxed text-slate-500">
-          This workspace is ready for integration. We'll connect it to the existing Python {page.toLowerCase()} modules and display real project data here.
-        </p>
-        <span className="mt-5 inline-flex rounded-md bg-amber-400/[0.08] px-3 py-1.5 text-[10px] text-amber-400">
-          Backend integration pending
-        </span>
-      </div>
-    </div>
-  )
-}
-
-function EventExplorer() {
-  return (
-    <div>
-      <p className="mb-2 text-[10px] font-semibold tracking-[0.2em] text-cyan-400">INVESTIGATION</p>
-      <h2 className="text-2xl font-semibold text-white">Event Explorer</h2>
-      <p className="mt-2 text-sm text-slate-400">Search and investigate captured network events.</p>
-      <div className="mt-8 rounded-xl border border-white/[0.07] bg-[#101a2b] p-8 text-center">
-        <FileSearch size={27} className="mx-auto mb-3 text-slate-600" />
-        <p className="text-sm text-slate-300">Event search is not connected yet.</p>
-        <p className="mt-2 text-xs text-slate-500">We'll connect this view to the SQLite event store through FastAPI.</p>
-      </div>
-    </div>
-  )
-}
 
 function App() {
   const [page, setPage] = useState<Page>('Overview')
   const [mobileOpen, setMobileOpen] = useState(false)
+  const [overview, setOverview] = useState<OverviewResponse | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [simulationRecords, setSimulationRecords] = useState<Simulation[]>([])
+  const [simulationsLoading, setSimulationsLoading] = useState(true)
+  const [simulationsError, setSimulationsError] = useState<string | null>(null)
+
+  useEffect(() => {
+    async function loadOverview() {
+      try {
+        setLoading(true)
+        setError(null)
+        const result = await getOverview()
+        setOverview(result)
+      } catch (err) {
+        setError(
+          err instanceof Error ? err.message : 'An unexpected error occurred',
+        )
+      } finally {
+        setLoading(false)
+      }
+    }
+
+    void loadOverview()
+  }, [])
+
+  useEffect(() => {
+    async function loadSimulations() {
+      try {
+        setSimulationsLoading(true)
+        setSimulationsError(null)
+
+        const result = await getSimulations()
+        setSimulationRecords(result.simulations)
+      } catch (err) {
+        setSimulationsError(
+          err instanceof Error ? err.message : 'An unexpected error occurred',
+        )
+      } finally {
+        setSimulationsLoading(false)
+      }
+    }
+
+    void loadSimulations()
+  }, [])
 
   return (
     <div className="min-h-screen bg-[#080d18] text-slate-200">
@@ -319,7 +525,9 @@ function App() {
           <div className="flex items-center gap-4">
             <div className="hidden items-center gap-2 rounded-full border border-amber-400/10 bg-amber-400/[0.06] px-3 py-2 sm:flex">
               <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
-              <span className="text-[10px] text-amber-300">API disconnected</span>
+              <span className={`text-[10px] ${error ? 'text-rose-300' : loading ? 'text-amber-300' : 'text-emerald-300'}`}>
+                {error ? 'API error' : loading ? 'Connecting…' : 'API connected'}
+              </span>
             </div>
             <button className="relative text-slate-400" aria-label="Notifications">
               <Bell size={18} />
@@ -333,8 +541,25 @@ function App() {
         </header>
 
         <main className="mx-auto max-w-[1500px] p-5 sm:p-8">
-          {page === 'Overview' && <Overview />}
-          {teamDetails[page] && <TeamPage page={page} />}
+          {page === 'Overview' && (
+            <Overview
+              data={overview}
+              loading={loading}
+              error={error}
+              simulationRecords={simulationRecords}
+              simulationsLoading={simulationsLoading}
+              simulationsError={simulationsError}
+            />
+          )}
+          {page === 'Red Team' && (
+            <RedTeamPage
+              simulations={simulationRecords}
+              loading={simulationsLoading}
+              error={simulationsError}
+            />
+          )}
+          {page === 'Blue Team' && <BlueTeamPage />}
+          {page === 'Purple Team' && <PurpleTeamPage />}
           {page === 'Event Explorer' && <EventExplorer />}
           <footer className="mt-10 border-t border-white/[0.06] pt-5 text-[10px] text-slate-600">
             CYBERSENTINEL SECURITY LAB <span className="mx-2">·</span> LOCAL ENVIRONMENT <span className="mx-2">·</span> VERSION 0.1.0

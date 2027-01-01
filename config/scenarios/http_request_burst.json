@@ -9,7 +9,7 @@
   "target_port": 8080,
   "request": {
     "method": "GET",
-    "path": "/health"
+    "path": "/"
   },
   "execution_limits": {
     "max_attempts": 5,
