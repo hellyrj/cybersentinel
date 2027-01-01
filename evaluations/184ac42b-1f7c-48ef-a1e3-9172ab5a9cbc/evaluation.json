@@ -1,0 +1,55 @@
+{
+  "schema_version": "1.0",
+  "evaluation_id": "184ac42b-1f7c-48ef-a1e3-9172ab5a9cbc",
+  "simulation_id": "c1267ad1-8fe0-4e03-96b9-9326e44ca497",
+  "evaluated_at": "2027-01-01T07:07:40.891514Z",
+  "correlation_status": "partial",
+  "attempted_activity": {
+    "attempted_count": 25,
+    "protocol": "TCP"
+  },
+  "observed_activity": {
+    "observed_count": 24,
+    "event_ids": [
+      "11d99c7c-b80b-4451-b9eb-82c129bef9ca",
+      "13f4ccfe-a77b-424c-98c0-be28d39c3a6e",
+      "22d62060-4198-4c51-86a8-14561d417446",
+      "27e17cc5-bf18-488f-b362-6b4fd927d86b",
+      "3355919e-9bc4-4007-8583-9194a6dc1a25",
+      "47e5653c-b877-44f8-ad1d-dfbf27a939eb",
+      "4938697d-eb1f-480c-b94f-09a6d89326b0",
+      "4ab611e8-cb40-4ad1-9159-ac356245cf95",
+      "53a90dd0-98ce-4492-a490-e0a9afde981b",
+      "555ecf84-8b05-4a27-97cf-c43ecfb9bf85",
+      "6b00a03b-bbac-492e-a136-ce73a2041749",
+      "711d211b-247b-4274-8f13-383fdcb35cbf",
+      "77e38bc2-cfc7-49fb-9412-a6cd9de221a7",
+      "931bcec5-a69a-4808-9256-f962d90c157f",
+      "95910ef0-e854-43cc-b8bb-e2b3150f5cb6",
+      "aa0637ce-9e7a-4673-bfe4-bbd0d076ff51",
+      "aee33852-c6d7-4b71-a364-abf3be38f52d",
+      "b0e89eee-182f-4d82-b112-dddf9dd4ba34",
+      "b3d92849-902f-4cad-b3b7-b73063b05e0d",
+      "b5388dca-31a0-4dbc-aff2-f8ef2b6baf34",
+      "c322138a-83c4-4e58-a45f-67c50bbda971",
+      "d5917f1b-ff25-43e9-a4b4-abdd1182a89c",
+      "d788324b-d6fd-419b-9622-bb933aa8ed7f",
+      "e9067791-1210-427c-b944-f7eeaca20095"
+    ]
+  },
+  "detection_result": {
+    "outcome": "detected",
+    "detected_count": 20,
+    "alert_ids": [
+      "4c64f421-7d1e-43b8-a8a3-942d9b1833c5"
+    ]
+  },
+  "metrics": {
+    "observation_rate": 0.96,
+    "detection_rate": 0.8333333333333334
+  },
+  "limitations": [
+    "Correlation is heuristic: the simulation manifest does not identify the Red Team source IP or source ports. Matching uses target, protocol, event type, time window, and observed source socket.",
+    "Detection rate measures unique correlated events referenced by relevant alerts. It does not measure the number of alerts or detection-rule accuracy."
+  ]
+}

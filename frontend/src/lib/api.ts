@@ -1,13 +1,19 @@
+
 import type {
   AlertsResponse,
+  DemoJob,
+  DemoType,
   EvaluationsResponse,
   EventsResponse,
   OverviewResponse,
   SimulationsResponse,
 } from '../types/api'
 
-async function request<T>(endpoint: string): Promise<T> {
-  const response = await fetch(endpoint)
+async function request<T>(
+  endpoint: string,
+  options?: RequestInit,
+): Promise<T> {
+  const response = await fetch(endpoint, options)
 
   if (!response.ok) {
     let message = `Request failed (${response.status})`
@@ -85,4 +91,18 @@ export function getEvaluations(
 ): Promise<EvaluationsResponse> {
   const query = buildQuery({ limit, offset, ...filters })
   return request(`/api/evaluations${query}`)
+}
+
+// Start a predefined local security demonstration.
+export function startDemo(demoType: DemoType): Promise<DemoJob> {
+  return request(`/api/demos/${demoType}`, {
+    method: 'POST',
+  })
+}
+
+// Check the progress and result of a demonstration.
+export function getDemoJob(jobId: string): Promise<DemoJob> {
+  return request(
+    `/api/demos/${encodeURIComponent(jobId)}`,
+  )
 }

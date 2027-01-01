@@ -139,3 +139,58 @@ export interface EvaluationsResponse {
   offset: number
   evaluations: Evaluation[]
 }
+
+
+export type DemoType = 'tcp' | 'dns' | 'http'
+
+export type DemoJobStatus =
+  | 'queued'
+  | 'running'
+  | 'completed'
+  | 'failed'
+
+export interface DemoJobResult {
+  demo_type: DemoType
+  capture_session_id: string
+  simulation: {
+    simulation_id: string
+    scenario_id: string
+    status: string
+    attempted_count: number
+    successful_send_count: number
+    failed_send_count: number
+    manifest_path: string
+  }
+  capture: {
+    path: string
+    packets_captured: number
+  }
+  blue_team: {
+    packets_processed: number
+    packets_with_errors: number
+    events_stored: number
+    events_analyzed: number
+    findings_created: number
+    alerts_created: number
+  }
+  purple_team: {
+    evaluation_id: string
+    correlation_status: string
+    outcome: string
+    observation_rate: number
+    detection_rate: number
+    evaluation_path: string
+    checksum: string
+  }
+}
+
+export interface DemoJob {
+  job_id: string
+  demo_type: DemoType
+  status: DemoJobStatus
+  created_at: string
+  started_at: string | null
+  completed_at: string | null
+  result: DemoJobResult | null
+  error: string | null
+}

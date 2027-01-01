@@ -11,11 +11,12 @@ from fastapi.middleware.cors import CORSMiddleware
 from cybersentinel.api import config
 from cybersentinel.api.routes.blue_team import router as blue_team_router
 from cybersentinel.api.routes.teams import router as teams_router
+from cybersentinel.api.routes.demos import router as demos_router
 
 
 app = FastAPI(
     title="CyberSentinel API",
-    description="Read-only dashboard API for the CyberSentinel Purple Team Lab.",
+    description="Dashboard and controlled demonstration API for the CyberSentinel Purple Team Lab.",
     version="0.1.0",
 )
 
@@ -26,7 +27,7 @@ app.add_middleware(
         "http://127.0.0.1:5173",
     ],
     allow_credentials=True,
-    allow_methods=["GET"],
+    allow_methods=["GET", "POST"],
     allow_headers=["*"],
 )
 
@@ -225,3 +226,5 @@ def overview() -> dict[str, Any]:
 app.include_router(teams_router)
 
 app.include_router(blue_team_router)
+
+app.include_router(demos_router)

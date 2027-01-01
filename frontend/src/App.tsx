@@ -5,6 +5,7 @@ import BlueTeamPage from './components/BlueTeamPage'
 import PurpleTeamPage from './components/PurpleTeamPage'
 import EventExplorer from './components/EventExplorer'
 import type { OverviewResponse, DataSourceStatus, Simulation } from './types/api'
+import DemoCenter from './components/DemoCenter'
 
 const SimulationTrafficChart = lazy(
   () => import('./components/SimulationTrafficChart'),
@@ -19,6 +20,7 @@ import {
   Database,
   FileSearch,
   Fingerprint,
+  FlaskConical,
   Gauge,
   LayoutDashboard,
   Menu,
@@ -30,10 +32,11 @@ import {
   X,
 } from 'lucide-react'
 
-type Page = 'Overview' | 'Red Team' | 'Blue Team' | 'Purple Team' | 'Event Explorer'
+type Page = 'Overview' | 'Red Team' | 'Blue Team' | 'Purple Team' | 'Event Explorer' | 'Demo Center'
 
 const navigation = [
   { name: 'Overview' as Page, icon: LayoutDashboard, section: 'WORKSPACE' },
+  { name: 'Demo Center' as Page, icon: FlaskConical, section: 'WORKSPACE' },
   { name: 'Red Team' as Page, icon: Crosshair, section: 'TEAMS' },
   { name: 'Blue Team' as Page, icon: ShieldCheck, section: 'TEAMS' },
   { name: 'Purple Team' as Page, icon: ShieldHalf, section: 'TEAMS' },
@@ -551,6 +554,8 @@ function App() {
               simulationsError={simulationsError}
             />
           )}
+          {page === 'Demo Center' && <DemoCenter />}
+
           {page === 'Red Team' && (
             <RedTeamPage
               simulations={simulationRecords}

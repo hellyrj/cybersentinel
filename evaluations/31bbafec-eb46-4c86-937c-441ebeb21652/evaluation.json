@@ -1,0 +1,35 @@
+{
+  "schema_version": "1.0",
+  "evaluation_id": "31bbafec-eb46-4c86-937c-441ebeb21652",
+  "simulation_id": "673e8036-38e9-44df-a2b8-c4de01ec6a68",
+  "evaluated_at": "2027-01-01T07:24:12.466723Z",
+  "correlation_status": "partial",
+  "attempted_activity": {
+    "attempted_count": 5,
+    "protocol": "DNS"
+  },
+  "observed_activity": {
+    "observed_count": 4,
+    "event_ids": [
+      "3fcfc953-b814-4eda-88a8-466f60cd7193",
+      "4b8f0fd6-650c-41bf-bf2f-aff4245e289c",
+      "955d90f1-11ff-4f4c-876e-49122e4ffd47",
+      "d08be902-9172-462a-a26b-a4218ffd2935"
+    ]
+  },
+  "detection_result": {
+    "outcome": "detected",
+    "detected_count": 3,
+    "alert_ids": [
+      "28ef0088-048a-4e7e-977b-0feb77bcbdc9"
+    ]
+  },
+  "metrics": {
+    "observation_rate": 0.8,
+    "detection_rate": 0.75
+  },
+  "limitations": [
+    "Correlation is heuristic: the simulation manifest does not identify the Red Team source IP or source ports. Matching uses target, protocol, event type, time window, and observed source socket.",
+    "Detection rate measures unique correlated events referenced by relevant alerts. It does not measure the number of alerts or detection-rule accuracy."
+  ]
+}
