@@ -1,438 +1,174 @@
 # CyberSentinel — Event Schema and Data Model
 
-**Document:** Event Schema and Data Model
-**Project:** CyberSentinel — Purple Team Security Lab
-**Status:** Draft for review
-**Version:** 0.1
-**Related documents:**
-- `docs/architecture.md`
-- `docs/threat-model.md`
-- `docs/development-contract.md`
-- `docs/communication-protocol.md`
+**Status:** Documentation for the existing contracts
+**Contract version:** 1.0
+**Authority:** JSON Schema files in `schemas/`
 
----
+## 1. Purpose and authority
 
-## 1. Introduction
+This document explains the shared data exchanged by Red, Blue, and Purple Teams.
 
-### 1.1 Purpose
+The following files are the authoritative version 1.0 contracts:
 
-This document defines the shared data model used by CyberSentinel.
+- `schemas/simulation.schema.json`
+- `schemas/network_event.schema.json`
+- `schemas/alert.schema.json`
+- `schemas/evaluation.schema.json`
 
-The Red, Blue, and Purple Teams are developed independently, but they must exchange information in a consistent format.
+**The JSON Schema files take precedence over this prose.** This document must be corrected when it disagrees with a schema. Do not independently change shared schemas. A structural change must be discussed and agreed upon by affected contributors before the schema, implementation, documentation, and tests are changed together.
 
-This document establishes:
+## 2. Data entities and ownership
 
-1. The structure of simulation records.
-2. The structure of normalized network events.
-3. The structure of security alerts.
-4. The structure of evaluation results.
-5. Shared identifiers and field conventions.
-6. Relationships between records.
-7. Validation and versioning requirements.
-8. Examples of valid data.
-
-The corresponding JSON Schema files in the `schemas/` directory will enforce these definitions.
-
-### 1.2 Why a Shared Data Model Is Necessary
-
-Consider a simulation where Red Team generates repeated TCP connection attempts.
-
-Three different things happen:
-
-1. Red Team records what it attempted.
-2. Blue Team records what it actually observed.
-3. Purple Team determines whether the observed behavior was detected.
-
-These records describe related activity, but they represent different perspectives.
-
-If the teams use inconsistent field names, identifiers, or definitions, Purple Team cannot reliably correlate their outputs.
-
-The shared data model prevents this problem.
-
-### 1.3 Core Data Principle
-
-CyberSentinel distinguishes between four primary data entities:
-
-| Entity | Represents | Produced by |
+| Entity | Meaning | Producer |
 |---|---|---|
-| Simulation | Activity attempted and execution results. | Red Team |
-| Network Event | Network activity actually observed and normalized. | Blue Team |
-| Alert | Suspicious behavior identified by detection logic. | Blue Team |
-| Evaluation | Analysis of simulation, observation, and detection results. | Purple Team |
+| Simulation | What a Red Team scenario attempted and the local execution result | Red Team |
+| Network event | A normalized observation derived from captured traffic | Blue Team |
+| Alert | A detection decision supported by observed network events | Blue Team |
+| Evaluation | Purple Team's assessment of one simulation against observations and alerts | Purple Team |
 
-These entities must remain logically separate.
+The entities describe different perspectives and must not be treated as interchangeable.
 
----
+**Detection boundary:** Blue Team uses observed traffic only. Red Team simulation records are reserved for Purple Team correlation and evaluation.
 
-## 2. Data Model Overview
+## 3. Common conventions
 
-### 2.1 High-Level Relationships
+### Schema version
 
-```mermaid
-flowchart TD
-    S["Simulation Record"]
-    N["Normalized Network Events"]
-    A["Security Alerts"]
-    E["Evaluation Record"]
-
-    S -->|"Correlation by Purple"| E
-    N -->|"Correlation by Purple"| E
-    A -->|"Correlation by Purple"| E
-
-    N -->|"Evidence references"| A
-```
-
-### 2.2 Entity Responsibilities
-
-**Simulation Record**
-
-Describes what Red Team intended to execute and what its execution process reported.
-
-**Network Event**
-
-Describes network activity observed by Blue Team.
-
-**Security Alert**
-
-Describes suspicious behavior identified by a Blue Team detection rule, supported by observed evidence.
-
-**Evaluation Record**
-
-Describes how Purple Team compared the simulation, observed activity, and detection results.
-
-### 2.3 Important Separation
-
-The Blue Team must not consume Red Team simulation manifests as detection input.
-
-For example:
-
-- Red Team reports 20 attempted TCP connection requests.
-- Blue Team observes 18 corresponding connection attempts.
-- Blue Team generates an alert based on the observed behavior.
-- Purple Team compares the three results.
-
-Blue Team must not generate an alert merely because the Red Team manifest says that 20 attempts occurred.
-
-This separation is essential for evaluating detection independently.
-
----
-
-## 3. Common Data Conventions
-
-All four entities follow common conventions.
-
-### 3.1 Schema Version
-
-Every exported record must identify the schema version it follows.
-
-Field:
+The shared records use:
 
 ```json
 "schema_version": "1.0"
 ```
 
-The schema version identifies the structure of the record, not the software release version.
+This is the exchange-contract version, not the application release number.
 
-### 3.2 Identifier Format
+### Identifiers
 
-Runtime-generated identifiers should use UUIDs.
+Runtime record identifiers use UUIDs where required by the schemas. Scenario identifiers use the project convention, for example `TS-01`.
 
-Example:
+### Timestamps
 
-```text
-550e8400-e29b-41d4-a716-446655440000
-```
+Shared timestamps use UTC ISO 8601 date-time values ending in `Z`.
 
-Scenario identifiers use stable project-defined values.
+The schema-defined timestamps are:
+- Simulation: `started_at`, `ended_at`
+- Network event: `observed_at`, and optional `processed_at`
+- Alert: `detected_at`
+- Evaluation: `evaluated_at`
 
-Examples:
+Do not add `captured_at` or `imported_at` to a shared record unless a future agreed schema revision introduces them. Internal application timestamps are not automatically shared contract fields.
 
-```text
-TS-01
-TS-02
-TS-03
-```
+### Network endpoints
 
-### 3.3 Timestamp Format
+Network-event `source` and `destination`, and the simulation `target`, use the property `ip`, not `ip_address`. Endpoint port is optional where the schema allows it.
 
-All shared timestamps must use ISO 8601 in UTC.
+### Missing values
 
-Example:
+Required fields must be present. Optional fields may be omitted. Use `null` only where the schema explicitly permits it. Do not invent placeholder values for unknown observations.
 
-```text
-2026-12-18T10:30:00.000Z
-```
+## 4. Simulation record
 
-The system must distinguish between:
+A simulation record describes one execution of a predefined Red Team scenario.
 
-- When activity occurred.
-- When traffic was captured.
-- When data was processed.
-- When a detection was generated.
-- When data was imported.
+Required top-level fields:
+- `schema_version`
+- `simulation_id`
+- `scenario_id`
+- `scenario_name`
+- `protocol`
+- `target`
+- `started_at`
+- `ended_at`
+- `status`
+- `statistics`
 
-A processing timestamp must never be substituted for an unavailable capture timestamp.
+The target contains `ip` and `port`. The protocol is one of `TCP`, `DNS`, or `HTTP`. The status is one of `completed`, `failed`, `cancelled`, or `partial`.
 
-### 3.4 Null and Missing Values
+The statistics object requires:
+- `attempted_count`
+- `successful_send_count`
+- `failed_send_count`
 
-The following rules apply:
+The optional `description` may provide additional context.
 
-- Required fields must always be present.
-- Optional fields may be omitted when unavailable.
-- `null` should only be used when explicitly permitted by the schema.
-- Unknown values must not be replaced with invented values.
-- An unavailable field must not be represented as a misleading default.
+A successful local send does not prove that a destination received or processed a packet.
 
-For example, an unknown application protocol must not automatically be labeled HTTP.
-
-### 3.5 Network Address Representation
-
-IP addresses must use standard textual notation.
-
-Examples:
-
-```text
-192.168.1.20
-2001:db8::1
-```
-
-Ports must be integers within the valid port range.
-
-The source and destination addresses describe observed packet fields. They do not independently prove the identity of the communicating devices.
-
-### 3.6 Protocol Naming
-
-Use consistent uppercase protocol names.
-
-Examples:
-
-```text
-TCP
-UDP
-ICMP
-DNS
-HTTP
-HTTPS
-```
-
-Transport protocol and application protocol must be represented separately.
-
-For example:
-
-```json
-{
-  "transport_protocol": "UDP",
-  "application_protocol": "DNS"
-}
-```
-
----
-
-## 4. Simulation Record
-
-### 4.1 Definition
-
-A Simulation Record describes one execution of a predefined Red Team scenario.
-
-It records:
-
-- What scenario was selected.
-- Which authorized target was selected.
-- What activity the simulator attempted.
-- When execution started and ended.
-- Whether execution completed or failed.
-- What execution statistics were reported.
-
-It does not prove that the target received the traffic.
-
-### 4.2 Required Fields
-
-| Field | Type | Description |
-|---|---|---|
-| `schema_version` | String | Schema version. |
-| `simulation_id` | UUID string | Unique simulation execution identifier. |
-| `scenario_id` | String | Predefined scenario identifier. |
-| `scenario_name` | String | Human-readable scenario name. |
-| `protocol` | String | Main protocol involved. |
-| `target` | Object | Authorized test target information. |
-| `started_at` | Timestamp | Execution start time. |
-| `ended_at` | Timestamp | Execution end time. |
-| `status` | String | Execution outcome. |
-| `statistics` | Object | Attempted activity statistics. |
-
-### 4.3 Simulation Status
-
-Allowed status values:
-
-| Status | Meaning |
-|---|---|
-| `completed` | Simulation completed its configured execution. |
-| `failed` | Simulation failed before completing. |
-| `cancelled` | Simulation was intentionally stopped. |
-| `partial` | Some configured activity executed, but execution was incomplete. |
-
-A completed simulation does not imply that all packets reached their destination.
-
-### 4.4 Statistics
-
-The statistics object should distinguish between attempted activity and locally reported execution outcomes.
-
-Suggested fields:
-
-| Field | Type | Meaning |
-|---|---|---|
-| `attempted_count` | Integer | Number of activity attempts. |
-| `successful_send_count` | Integer | Number of sends reported successful by the local sending mechanism. |
-| `failed_send_count` | Integer | Number of sends reported unsuccessful. |
-
-These fields must not be interpreted as confirmed network delivery.
-
-### 4.5 Example Simulation Record
+Illustrative structure (values must be replaced with actual generated values):
 
 ```json
 {
   "schema_version": "1.0",
   "simulation_id": "550e8400-e29b-41d4-a716-446655440000",
   "scenario_id": "TS-01",
-  "scenario_name": "Repeated TCP Connection Attempts",
+  "scenario_name": "TCP Connection Attempts",
   "protocol": "TCP",
   "target": {
-    "ip_address": "192.168.1.100",
+    "ip": "127.0.0.1",
     "port": 8080
   },
   "started_at": "2026-12-18T10:30:00.000Z",
   "ended_at": "2026-12-18T10:30:05.000Z",
   "status": "completed",
   "statistics": {
-    "attempted_count": 20,
-    "successful_send_count": 20,
+    "attempted_count": 5,
+    "successful_send_count": 5,
     "failed_send_count": 0
   }
 }
 ```
 
-This is illustrative test data. The example does not authorize sending traffic to that address.
+## 5. Network event
 
-### 4.6 Ownership
+A network event describes one normalized observation derived from captured network traffic. It is not automatically a complete connection, session, or scenario.
 
-The Red Team is responsible for:
+Required fields:
+- `schema_version`
+- `event_id`
+- `capture_session_id`
+- `observed_at`
+- `source`
+- `destination`
+- `transport_protocol`
+- `event_type`
 
-- Creating simulation records.
-- Generating unique simulation identifiers.
-- Recording execution results.
-- Validating records before export.
-- Preserving the distinction between attempted activity and confirmed observation.
+`source` and `destination` contain `ip` and may contain `port`.
 
----
+Allowed transport protocols:
+- `TCP`
+- `UDP`
+- `ICMP`
+- `OTHER`
 
-## 5. Normalized Network Event
+Optional fields include:
+- `application_protocol`
+- `protocol_metadata`
+- `packet_length`
+- `processing_status`
+- `processed_at`
 
-### 5.1 Definition
+The application protocol, when present, is constrained by the schema (including `DNS`, `HTTP`, `HTTPS`, `SSH`, and `OTHER`, with null permitted where specified).
 
-A Network Event represents network activity observed by the Blue Team and converted into a structured record.
+Allowed event types:
+- `tcp_packet`
+- `udp_packet`
+- `dns_query`
+- `http_request`
+- `other`
 
-The event originates from:
+### Protocol metadata
 
-- Live packet capture.
-- Offline PCAP processing.
+`protocol_metadata` is a restricted object. Its supported properties include:
+- `tcp_flags`
+- `dns_query_name`
+- `dns_query_type`
+- `dns_response_code`
+- `http_method`
+- `http_path`
+- `http_status_code`
 
-The event must describe what the Blue Team actually observed, not what another subsystem claims happened.
+Use the exact schema property names. For DNS, the names are `dns_query_name`, `dns_query_type`, and `dns_response_code`; do not use shortened alternatives such as `query_name` or `query_type`.
 
-### 5.2 Event Granularity
-
-For version 1.0, a normalized network event represents **one protocol observation** derived from captured network traffic.
-
-Examples:
-
-- An observed TCP packet.
-- An observed DNS query.
-- An observed HTTP request.
-
-An event is not automatically equivalent to a complete connection or application session.
-
-Connection tracking and behavioral analysis may aggregate multiple events to identify patterns.
-
-This distinction prevents confusion between individual packet observations and higher-level behavior.
-
-### 5.3 Required Fields
-
-| Field | Type | Description |
-|---|---|---|
-| `schema_version` | String | Schema version. |
-| `event_id` | UUID string | Unique event identifier. |
-| `capture_session_id` | UUID string | Capture or PCAP-processing session identifier. |
-| `observed_at` | Timestamp | Packet observation timestamp. |
-| `source` | Object | Observed source information. |
-| `destination` | Object | Observed destination information. |
-| `transport_protocol` | String | Transport-layer protocol. |
-| `event_type` | String | Type of network observation. |
-
-### 5.4 Optional Fields
-
-| Field | Type | Description |
-|---|---|---|
-| `application_protocol` | String | Identified application protocol. |
-| `protocol_metadata` | Object | Protocol-specific metadata. |
-| `packet_length` | Integer | Observed packet length in bytes. |
-| `processing_status` | String | Result of event processing. |
-| `processed_at` | Timestamp | Application processing time. |
-
-Optional fields should only be populated when the relevant information is available.
-
-### 5.5 Source and Destination Objects
-
-Both objects use a consistent structure.
-
-| Field | Type | Description |
-|---|---|---|
-| `ip_address` | String | Observed IP address. |
-| `port` | Integer | Observed transport port, when applicable. |
-
-For protocols without transport ports, the `port` field may be omitted.
-
-### 5.6 Event Types
-
-Initial supported event types:
-
-| Event type | Meaning |
-|---|---|
-| `tcp_packet` | An observed TCP packet. |
-| `udp_packet` | An observed UDP packet. |
-| `dns_query` | An identified DNS query. |
-| `http_request` | An identified HTTP request. |
-| `other` | A supported observation that does not match the specific event types above. |
-
-An event type describes the normalized observation, not a security classification.
-
-### 5.7 Protocol Metadata
-
-Protocol-specific information belongs inside `protocol_metadata`.
-
-Examples:
-
-**TCP metadata**
-
-- TCP flags.
-- Sequence number, when needed.
-- Acknowledgment information, when needed.
-
-**DNS metadata**
-
-- Queried domain.
-- Query type.
-- Response code, when available.
-
-**HTTP metadata**
-
-- HTTP method.
-- Request path, subject to data minimization.
-- HTTP status code, when available.
-
-Only fields needed for detection and evaluation should be retained.
-
-Full packet payloads must not be stored by default.
-
-### 5.8 Example TCP Network Event
+Illustrative TCP event:
 
 ```json
 {
@@ -441,122 +177,58 @@ Full packet payloads must not be stored by default.
   "capture_session_id": "750e8400-e29b-41d4-a716-446655440002",
   "observed_at": "2026-12-18T10:30:01.000Z",
   "source": {
-    "ip_address": "192.168.1.20",
+    "ip": "127.0.0.1",
     "port": 49152
   },
   "destination": {
-    "ip_address": "192.168.1.100",
+    "ip": "127.0.0.1",
     "port": 8080
   },
   "transport_protocol": "TCP",
-  "application_protocol": null,
   "event_type": "tcp_packet",
-  "packet_length": 60,
   "protocol_metadata": {
     "tcp_flags": ["SYN"]
   }
 }
 ```
 
-### 5.9 Example DNS Network Event
+Illustrative DNS metadata:
 
 ```json
 {
-  "schema_version": "1.0",
-  "event_id": "850e8400-e29b-41d4-a716-446655440003",
-  "capture_session_id": "750e8400-e29b-41d4-a716-446655440002",
-  "observed_at": "2026-12-18T10:30:02.000Z",
-  "source": {
-    "ip_address": "192.168.1.20",
-    "port": 53000
-  },
-  "destination": {
-    "ip_address": "192.168.1.1",
-    "port": 53
-  },
-  "transport_protocol": "UDP",
-  "application_protocol": "DNS",
-  "event_type": "dns_query",
-  "protocol_metadata": {
-    "query_name": "example.com",
-    "query_type": "A"
-  }
+  "dns_query_name": "test.example",
+  "dns_query_type": "A",
+  "dns_response_code": 0
 }
 ```
 
-### 5.10 Ownership
+Only include response-code information when it is actually available and valid for the schema.
 
-The Blue Team is responsible for:
+## 6. Alert
 
-- Assigning event identifiers.
-- Recording the capture session.
-- Normalizing observed traffic.
-- Preserving observation timestamps.
-- Handling incomplete or malformed packets.
-- Validating event records before export.
+An alert represents suspicious behavior identified by Blue Team detection logic. It is not simply a packet record.
 
----
+Required fields:
+- `schema_version`
+- `alert_id`
+- `rule_id`
+- `rule_version`
+- `severity`
+- `title`
+- `description`
+- `detected_at`
+- `event_ids`
+- `evidence`
 
-## 6. Security Alert
+Severity is constrained by the schema. The `event_ids` array is nonempty and contains unique UUID references.
 
-### 6.1 Definition
+**Important:** `evidence` is a nonempty array of objects, not one object. Every evidence item requires:
+- `description`
+- `event_ids`
 
-A Security Alert represents a suspicious behavior identified by the Blue Team Detection Engine.
+Each evidence item's `event_ids` identifies the observations supporting that evidence. Optional properties may include `observed_value` and `expected_value`, as defined by the schema.
 
-An alert must be supported by observed evidence.
-
-An alert is not simply a copy of a network event. It is the result of applying detection logic to one or more observations.
-
-### 6.2 Required Fields
-
-| Field | Type | Description |
-|---|---|---|
-| `schema_version` | String | Schema version. |
-| `alert_id` | UUID string | Unique alert identifier. |
-| `rule_id` | String | Detection rule identifier. |
-| `rule_version` | String | Version of the rule used. |
-| `severity` | String | Alert severity. |
-| `title` | String | Short alert title. |
-| `description` | String | Explanation of the suspicious behavior. |
-| `detected_at` | Timestamp | Detection timestamp. |
-| `event_ids` | Array of UUID strings | Supporting network event identifiers. |
-| `evidence` | Object | Evidence supporting the detection. |
-
-### 6.3 Alert Severity
-
-Allowed severity levels:
-
-| Severity | Meaning |
-|---|---|
-| `low` | Suspicious behavior with limited apparent significance. |
-| `medium` | Behavior that deserves investigation. |
-| `high` | Strong indication of potentially harmful activity. |
-| `critical` | Behavior requiring immediate attention within the lab context. |
-
-Severity describes the detection rule's assessment, not a confirmed compromise.
-
-### 6.4 Detection Rule Version
-
-Each alert must identify the rule version that generated it.
-
-This allows the project to reproduce and compare detection behavior when rules change.
-
-### 6.5 Evidence
-
-Evidence should contain measurable facts that support the alert.
-
-Possible examples:
-
-- Number of observed events.
-- Number of distinct destination ports.
-- DNS query frequency.
-- HTTP request frequency.
-- Relevant event identifiers.
-- Detection threshold.
-
-Evidence must be derived from Blue Team observations.
-
-### 6.6 Example Security Alert
+Illustrative alert structure:
 
 ```json
 {
@@ -566,119 +238,73 @@ Evidence must be derived from Blue Team observations.
   "rule_version": "1.0.0",
   "severity": "medium",
   "title": "Repeated TCP Connection Attempts",
-  "description": "Multiple TCP connection attempts were observed from one source within the configured detection window.",
+  "description": "Repeated connection behavior was observed within the configured detection window.",
   "detected_at": "2026-12-18T10:30:04.000Z",
   "event_ids": [
     "650e8400-e29b-41d4-a716-446655440001"
   ],
-  "evidence": {
-    "observed_attempt_count": 20,
-    "detection_window_seconds": 5,
-    "threshold": 10
-  }
+  "evidence": [
+    {
+      "description": "Observed TCP events exceeded the configured threshold.",
+      "event_ids": [
+        "650e8400-e29b-41d4-a716-446655440001"
+      ],
+      "observed_value": 12,
+      "expected_value": 10
+    }
+  ]
 }
 ```
 
-The example demonstrates the data structure. In an actual alert, `event_ids` must reference the real supporting observations.
+The example is illustrative. All referenced IDs must correspond to real records in the relevant dataset.
 
-### 6.7 Ownership
+## 7. Evaluation
 
-The Blue Team is responsible for:
+An evaluation record describes Purple Team's assessment of **one simulation**.
 
-- Generating alerts.
-- Assigning alert identifiers.
-- Recording rule identifiers and versions.
-- Referencing supporting event identifiers.
-- Recording detection evidence.
-- Validating alerts before export.
+Required top-level fields:
+- `schema_version`
+- `evaluation_id`
+- `simulation_id`
+- `evaluated_at`
+- `correlation_status`
+- `attempted_activity`
+- `observed_activity`
+- `detection_result`
+- `limitations`
 
----
+`correlation_status` is one of:
+- `matched`
+- `partial`
+- `unmatched`
+- `inconclusive`
 
-## 7. Evaluation Record
+`attempted_activity` requires `attempted_count` and may include `protocol`.
 
-### 7.1 Definition
+`observed_activity` requires:
+- `observed_count`
+- `event_ids`
 
-An Evaluation Record describes Purple Team's analysis of a simulation and its corresponding observations and detections.
+`detection_result` requires:
+- `outcome`
+- `detected_count`
+- `alert_ids`
 
-It compares:
+The outcome is one of:
+- `detected`
+- `observed_not_detected`
+- `not_observed`
+- `inconclusive`
 
-1. What Red Team attempted.
-2. What Blue Team observed.
-3. What Blue Team detected.
+An optional `metrics` object may contain:
+- `observation_rate`
+- `detection_rate`
 
-It must also document uncertainty and incomplete evidence.
+Each metric is a number between 0 and 1, or `null` where permitted. These values are rates, not percentages from 0 to 100.
 
-### 7.2 Required Fields
+The evaluation schema does not define a top-level `outcome`, a `detected` boolean, or `related_alert_ids`. Use the nested fields above.
 
-| Field | Type | Description |
-|---|---|---|
-| `schema_version` | String | Schema version. |
-| `evaluation_id` | UUID string | Unique evaluation identifier. |
-| `simulation_id` | UUID string | Simulation being evaluated. |
-| `evaluated_at` | Timestamp | Evaluation timestamp. |
-| `correlation_status` | String | Result of the correlation process. |
-| `attempted_activity` | Object | Simulation activity summary. |
-| `observed_activity` | Object | Observed event summary. |
-| `detection_result` | Object | Detection summary. |
-| `limitations` | Array of strings | Known evaluation limitations. |
-
-### 7.3 Correlation Status
-
-Allowed values:
-
-| Status | Meaning |
-|---|---|
-| `matched` | Sufficient evidence connects the records. |
-| `partial` | Some evidence matches, but the relationship is incomplete. |
-| `unmatched` | No sufficiently supported relationship was found. |
-| `inconclusive` | Available information is insufficient to determine the relationship. |
-
-An unmatched record does not automatically mean the detection system failed.
-
-### 7.4 Evaluation Outcome
-
-The evaluation should distinguish these outcomes:
-
-| Outcome | Meaning |
-|---|---|
-| `detected` | Relevant activity was observed and a related alert was identified. |
-| `observed_not_detected` | Relevant activity was observed, but no related alert was identified. |
-| `not_observed` | The attempted activity was not found in the available observations. |
-| `inconclusive` | Evidence is insufficient for a reliable conclusion. |
-
-These outcomes are not interchangeable.
-
-For example, `not_observed` does not prove that the simulator failed. The traffic may have been dropped, missed by capture, or excluded from the available PCAP.
-
-### 7.5 Evaluation Metrics
-
-The initial evaluation should calculate metrics only when their required evidence is available.
-
-Possible metrics:
-
-**Observation rate**
-
-\[
-\text{Observation Rate} =
-\frac{\text{Observed Activity}}{\text{Attempted Activity}}
-\times 100
-\]
-
-**Detection rate**
-
-\[
-\text{Detection Rate} =
-\frac{\text{Detected Observed Activity}}{\text{Observed Activity}}
-\times 100
-\]
-
-These are simplified project metrics. Their definitions and counting units must be consistent across experiments.
-
-For example, if the evaluation uses individual packets, both numerator and denominator must use packet counts. If it uses grouped activity units, both must use those same units.
-
-When the denominator is zero, the metric must be reported as unavailable rather than calculated.
-
-### 7.6 Example Evaluation Record
+Illustrative evaluation structure:
 
 ```json
 {
@@ -687,307 +313,65 @@ When the denominator is zero, the metric must be reported as unavailable rather 
   "simulation_id": "550e8400-e29b-41d4-a716-446655440000",
   "evaluated_at": "2026-12-18T10:31:00.000Z",
   "correlation_status": "matched",
-  "outcome": "detected",
   "attempted_activity": {
-    "attempted_count": 20
+    "attempted_count": 5,
+    "protocol": "TCP"
   },
   "observed_activity": {
-    "observed_count": 18
+    "observed_count": 5,
+    "event_ids": [
+      "650e8400-e29b-41d4-a716-446655440001"
+    ]
   },
   "detection_result": {
-    "related_alert_ids": [
+    "outcome": "detected",
+    "detected_count": 5,
+    "alert_ids": [
       "950e8400-e29b-41d4-a716-446655440004"
-    ],
-    "detected": true
+    ]
   },
   "metrics": {
-    "observation_rate": 90.0,
-    "detection_rate": 100.0
+    "observation_rate": 1.0,
+    "detection_rate": 1.0
   },
-  "limitations": [
-    "Two attempted activities were not found in the available capture."
-  ]
+  "limitations": []
 }
 ```
 
-The percentages are illustrative. Actual metrics must be calculated from validated records using documented counting rules.
+The example is structural and illustrative. Real metrics must follow the implementation's documented evaluation unit. Do not infer a perfect detection rate merely because one alert references several packets.
 
-### 7.7 Ownership
+## 8. Relationships and correlation
 
-The Purple Team is responsible for:
+- One simulation may correspond to many network events.
+- One alert may reference many network events.
+- An event may support more than one alert if separate rules identify different behavior.
+- One evaluation record references exactly one simulation.
+- Correlation should consider time, addresses, ports, protocol, event patterns, and other available evidence.
+- Timestamp proximity alone does not prove that records describe the same activity.
+- Missing observations may reflect traffic loss, capture visibility, filtering, parsing, or actual non-delivery. Preserve that uncertainty.
 
-- Importing and validating records.
-- Correlating related activity.
-- Calculating evaluation metrics.
-- Recording incomplete or uncertain evidence.
-- Generating evaluation reports.
-- Preserving the original imported records.
+## 9. Validation
 
----
+Structural validation is performed against the JSON Schema contracts. Application-level validation is also needed for relationships that a single JSON Schema cannot establish, such as:
+- whether referenced event IDs exist;
+- whether referenced alert IDs exist;
+- whether the evaluation's simulation ID exists;
+- whether timestamps and counts are logically consistent;
+- whether duplicate identifiers occur across an exchange.
 
-## 8. Relationships Between Entities
+A structurally valid record is not automatically semantically correct.
 
-### 8.1 Simulation to Network Events
+## 10. Versioning and change control
 
-One simulation may correspond to multiple observed network events.
+The current shared exchange version is `1.0`.
 
-However, the relationship is not automatically one-to-one.
+No contributor should independently change a shared schema. A proposed structural change must:
+1. identify the limitation in the current contract;
+2. explain affected producers and consumers;
+3. be discussed and agreed upon by affected contributors;
+4. update the schema and version appropriately;
+5. update documentation, models, validators, fixtures, and tests together.
 
-For example:
+## 11. Privacy
 
-- One attempted action may produce several packets.
-- Multiple attempted actions may be represented by aggregated network behavior.
-- Some attempted packets may never be observed.
-- A capture may miss traffic.
-
-Purple Team establishes the relationship using available evidence.
-
-### 8.2 Network Events to Alerts
-
-One alert may reference multiple network events.
-
-One event may contribute to multiple alerts if different detection rules identify different suspicious characteristics.
-
-The `event_ids` field provides the relationship.
-
-### 8.3 Simulation to Evaluation
-
-One evaluation may analyze one simulation.
-
-For the initial implementation, use one simulation per evaluation record.
-
-Future versions may support batch evaluations covering multiple simulations.
-
-### 8.4 Correlation Requirements
-
-Purple Team should consider multiple characteristics:
-
-- Timestamp proximity.
-- Source and destination addresses.
-- Source and destination ports.
-- Transport protocol.
-- Application protocol.
-- Scenario information.
-- Event patterns and counts.
-
-No single characteristic should be treated as definitive proof of correlation.
-
-The correlation result must preserve uncertainty when evidence is incomplete.
-
----
-
-## 9. Schema Files and Repository Mapping
-
-The JSON Schema files enforce the data structures defined in this document.
-
-Expected repository structure:
-
-```text
-cybersentinel/
-├── docs/
-│   └── event-schema.md
-│
-└── schemas/
-    ├── simulation.schema.json
-    ├── network_event.schema.json
-    ├── alert.schema.json
-    └── evaluation.schema.json
-```
-
-Each JSON Schema file must define:
-
-- Required fields.
-- Field types.
-- Allowed values.
-- Nested object structures.
-- Array item types.
-- Identifier formats.
-- Timestamp formats.
-- Additional-field policy.
-
-The Markdown document explains the meaning and relationships of the fields.
-
-The JSON Schema files enforce their structure.
-
-If a field definition changes, both this document and its corresponding JSON Schema must be reviewed.
-
----
-
-## 10. Validation Requirements
-
-All exported and imported records must be validated.
-
-### 10.1 Structural Validation
-
-Check that:
-
-- Required fields exist.
-- Values use the expected data types.
-- Nested objects follow the defined structure.
-- Arrays contain valid items.
-- Enumerated values are supported.
-- Identifiers follow the expected format.
-
-### 10.2 Semantic Validation
-
-Structural validity alone is not sufficient.
-
-The application must also check logical relationships.
-
-Examples:
-
-- `ended_at` must not precede `started_at`.
-- A packet length must not be negative.
-- A port must be within the valid range.
-- An alert must reference existing event records in the relevant dataset.
-- An evaluation must reference an imported simulation.
-- Evaluation metrics must be within their valid range.
-- Duplicate identifiers must be detected.
-
-### 10.3 Cross-File Validation
-
-Some relationships cannot be checked using an individual JSON Schema.
-
-For example:
-
-- Whether an alert's `event_ids` exist in the imported network events.
-- Whether an evaluation's `simulation_id` exists.
-- Whether an evaluation's related alert IDs are available.
-
-These checks must be implemented in application-level validation.
-
----
-
-## 11. Schema Versioning
-
-### 11.1 Initial Version
-
-The initial schema version is:
-
-```text
-1.0
-```
-
-### 11.2 Versioning Rules
-
-- Backward-compatible optional additions may be introduced through an agreed minor version update.
-- Changes that alter existing field meanings or break compatibility require a major version update.
-- Removed or renamed fields require a major version update.
-- Unknown schema versions must not be silently accepted.
-
-The project must document schema changes and update affected tests.
-
-### 11.3 Change Approval
-
-A schema change affecting multiple teams requires review and agreement from all affected teams.
-
-No team should independently modify a shared schema and expect the other teams to adapt without discussion.
-
----
-
-## 12. Data Privacy and Storage
-
-The shared data model must minimize sensitive information.
-
-Requirements:
-
-- Do not store full packet payloads by default.
-- Avoid recording credentials, tokens, and personal information.
-- Store only metadata required for analysis.
-- Restrict access to PCAP files.
-- Do not commit sensitive runtime records to GitHub.
-- Apply appropriate retention policies.
-
-If additional protocol fields are needed later, their security and privacy implications must be reviewed.
-
----
-
-## 13. Implementation Mapping
-
-The shared data model should eventually be represented by Python models.
-
-Suggested package structure:
-
-```text
-src/cybersentinel/shared/
-├── __init__.py
-├── models/
-│   ├── __init__.py
-│   ├── simulation.py
-│   ├── network_event.py
-│   ├── alert.py
-│   └── evaluation.py
-├── validation/
-│   ├── __init__.py
-│   └── schema_validator.py
-└── constants.py
-```
-
-The models define the application-level representation of the data.
-
-The JSON Schema files define the exchange format.
-
-The two must remain consistent.
-
-Teams should use the shared models and validators instead of creating conflicting versions of the same data structures.
-
----
-
-## 14. Schema Review Checklist
-
-Before implementation:
-
-- [ ] Simulation Record fields are agreed upon.
-- [ ] Network Event fields are agreed upon.
-- [ ] Alert fields are agreed upon.
-- [ ] Evaluation fields are agreed upon.
-- [ ] Identifier conventions are agreed upon.
-- [ ] Timestamp conventions are agreed upon.
-- [ ] Event granularity is agreed upon.
-- [ ] Protocol metadata conventions are agreed upon.
-- [ ] Evaluation outcomes are agreed upon.
-- [ ] Metric definitions are agreed upon.
-- [ ] Schema versioning rules are agreed upon.
-
-Before integration:
-
-- [ ] All JSON Schema files exist.
-- [ ] Each team uses the shared definitions.
-- [ ] Exported records pass schema validation.
-- [ ] Imported records pass structural validation.
-- [ ] Cross-file relationships are validated.
-- [ ] Invalid records are handled safely.
-- [ ] Duplicate identifiers are detected.
-- [ ] Sensitive data is minimized.
-
----
-
-## 15. Conclusion
-
-The event schema establishes a common data language for CyberSentinel.
-
-Each subsystem has a distinct responsibility:
-
-- Red Team records attempted simulation activity.
-- Blue Team records observed network activity and detection results.
-- Purple Team correlates those records and evaluates detection effectiveness.
-
-The shared data model ensures that the three teams can exchange information without depending on one another's internal implementations.
-
-**The data definitions in this document must be agreed upon before implementing the corresponding shared models and JSON Schema files.**
-
-
-
-
-We're starting the Blue Team implementation. Before coding, let's treat the existing JSON Schema files in `schemas/` as the authoritative version 1.0 exchange contracts.
-
-A few documentation inconsistencies need correction:
-- Network endpoints use `ip`, not `ip_address`.
-- DNS metadata uses `dns_query_name`, `dns_query_type`, and `dns_response_code`.
-- Alert `evidence` is an array of objects, each requiring `description` and `event_ids`.
-
-Please don't independently change shared schemas. Any structural changes must be discussed and agreed upon first.
-
-Blue Team detection must use observed network traffic only. Red Team simulation manifests are reserved for Purple Team correlation.
-
-We'll start with offline PCAP processing using Scapy, then implement live capture.
+Exchange only metadata needed for detection and evaluation. Do not store full payloads by default. Protect PCAPs and runtime databases, avoid credentials and secrets, and keep sensitive local artifacts out of source control.
